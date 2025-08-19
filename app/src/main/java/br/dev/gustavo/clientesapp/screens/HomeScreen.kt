@@ -1,11 +1,12 @@
 package br.dev.gustavo.clientesapp.screens
 
 import android.content.res.Configuration
-import android.widget.Space
+import android.provider.Settings.Global
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,48 +21,71 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import br.dev.gustavo.clientesapp.R
+import br.dev.gustavo.clientesapp.model.Cliente
+import br.dev.gustavo.clientesapp.service.ClienteService
+import br.dev.gustavo.clientesapp.service.RetrofitFactory
 import br.dev.gustavo.clientesapp.ui.theme.ClientesAppTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
+import retrofit2.await
+
+
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(modifier: Modifier = Modifier) {
+
+    var navController = rememberNavController()
+
     Scaffold(
         topBar = {
             BarraDeTitulo()
         },
         bottomBar = {
-            BarraDeNavegacao()
+            BarraDeNavegacao(navController)
         },
         floatingActionButton = {
-            BotaoFlutuante()
+            BotaoFlutuante(navController)
         }
     ) { paddingValues ->
             Column(
@@ -70,31 +94,59 @@ fun HomeScreen() {
                     .fillMaxSize()
                     .background(color = MaterialTheme.colorScheme.background)
             ) {
-                Row (
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountBox,
-                        contentDescription = "Icone da lista de clientes",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Lista de clientes"
-                    )
+                NavHost(
+                    navController = navController,
+                    startDestination = "Home"
+                ){
+                    composable(route = "Home"){ TelaHome(paddingValues) }
+                    composable(route = "Form") { FormCliente(navController) }
                 }
-                LazyColumn {
-                    items(count = 10){
-                        ClienteCard()
-                }
-                }
+
             }
 
     }
 }
 
 @Composable
-fun ClienteCard(modifier: Modifier = Modifier) {
+fun ClienteCard(cliente: Cliente, clienteApi: ClienteService?) {
+
+   var mostrarConfirmacaoExclusao by remember {
+       mutableStateOf(false)
+   }
+
+    //Mostrar confirmação exclusão
+    if (mostrarConfirmacaoExclusao){
+        AlertDialog(
+            onDismissRequest = {
+                mostrarConfirmacaoExclusao = false
+            },
+            title = {
+                Text(text = "Excluir")
+            },
+            text = {
+                Text(text = "Confirma a exclusão do cliente ${cliente.nome}?")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    GlobalScope.launch(Dispatchers.IO) {
+                        clienteApi!!.remover(cliente).await()
+                    }
+                }) {
+                    Text(text = "Confirmar")
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = ""
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {mostrarConfirmacaoExclusao = false}) {
+                    Text(text = "Cancelar")
+                }
+            }
+        )
+    }
+
     Card (
         modifier = Modifier
             .fillMaxWidth()
@@ -116,21 +168,25 @@ fun ClienteCard(modifier: Modifier = Modifier) {
         ) {
             Column {
                 Text(
-                    text = "Nome Do Cliente",
+                    text = cliente.nome,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Email@do.Cliente",
+                    text = cliente.email,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontSize = 12.sp
                 )
             }
-            Icon(
+            IconButton(
+                onClick = {
+                    mostrarConfirmacaoExclusao = true
+                }
+            )  { Icon(
                 imageVector = Icons.Default.Delete,
                 contentDescription = "Excluir",
                 tint = MaterialTheme.colorScheme.onPrimary
-            )
+            ) }
         }
     }
 }
@@ -139,7 +195,7 @@ fun ClienteCard(modifier: Modifier = Modifier) {
 @Composable
 private fun ClienteCardsPreview() {
     ClientesAppTheme {
-        ClienteCard()
+        ClienteCard(Cliente(), null)
     }
 }
 
@@ -201,7 +257,7 @@ private fun BarraDeTituloPreview() {
 }
 
 @Composable
-fun BarraDeNavegacao(modifier: Modifier = Modifier) {
+fun BarraDeNavegacao(navController: NavController?) {
     NavigationBar(containerColor = MaterialTheme
                             .colorScheme.primary,
                   contentColor = MaterialTheme
@@ -209,7 +265,7 @@ fun BarraDeNavegacao(modifier: Modifier = Modifier) {
                 ){
         NavigationBarItem(
             selected = false,
-            onClick = {},
+            onClick = {navController!!.navigate(route = "Home")},
             icon = {
                 Icon(
                     imageVector = Icons.Default.Home,
@@ -260,11 +316,10 @@ fun BarraDeNavegacao(modifier: Modifier = Modifier) {
         )
     }
 }
-
 @Composable
-fun BotaoFlutuante(modifier: Modifier = Modifier) {
+fun BotaoFlutuante(navController: NavController?) {
     FloatingActionButton(
-        onClick = {},
+        onClick = {navController!!.navigate(route = "Form")},
         containerColor = MaterialTheme
             .colorScheme.tertiary
     ) {
@@ -276,11 +331,49 @@ fun BotaoFlutuante(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun TelaHome(paddingValues: PaddingValues) {
+    val clientesApi = RetrofitFactory().getClienteService()
+
+    var clientes by remember {
+        mutableStateOf(listOf<Cliente>())
+    }
+
+    LaunchedEffect(Dispatchers.IO) {
+        clientes = clientesApi.exibirTodos().await()
+        println(clientes)
+    }
+    Column {
+        Row(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.AccountBox,
+                contentDescription = "Icone da lista de clientes",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Lista de clientes"
+            )
+        }
+        LazyColumn (
+            contentPadding = PaddingValues(bottom = 80.dp)
+        ){
+            items(clientes) { cliente ->
+                ClienteCard(cliente, clientesApi)
+            }
+        }
+    }
+
+
+}
+
 @Preview
 @Composable
 private fun BotaoFlutuantePreview() {
     ClientesAppTheme {
-        BotaoFlutuante()
+        BotaoFlutuante(null)
     }
 }
 
@@ -288,7 +381,7 @@ private fun BotaoFlutuantePreview() {
 @Composable
 private fun BarraDeNavegacaoPreview() {
     ClientesAppTheme {
-        BarraDeNavegacao()
+        BarraDeNavegacao(null)
     }
 }
 
